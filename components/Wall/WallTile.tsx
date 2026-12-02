@@ -1,12 +1,14 @@
 'use client'
 
-import { useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import type { WallProject } from '@/lib/types'
+import { getWallEmbedUrl } from './wallEmbed'
 
 interface WallTileProps {
   project: WallProject
   isHovered: boolean
   warmHoverFrames: boolean
+  isModalOpen: boolean
   onMount: (instanceId: string, el: HTMLDivElement | null) => void
   onKeyActivate: (slug: string) => void
 }
@@ -26,7 +28,7 @@ const mediaStyle: React.CSSProperties = {
 const BLEED = 10
 const hoverFrames = new Map<string, { pending: HTMLImageElement | null; decoded: Promise<void> }>()
 
-function loadHoverFrame(url: string, priority: 'auto' | 'high') {
+function loadHoverFrame(url: string, priority: 'low' | 'high') {
   const cached = hoverFrames.get(url)
   if (cached) {
     if (cached.pending && priority === 'high') cached.pending.fetchPriority = priority
@@ -47,8 +49,20 @@ function loadHoverFrame(url: string, priority: 'auto' | 'high') {
   return frame.decoded
 }
 
-function thumbnailPriority(thumb: WallProject['thumbnails'][number]) {
-  if (thumb.type === 'video') return 2
+type WallThumbnail = WallProject['thumbnails'][number] & { embedUrl?: string }
+
+const previewCandidates = new Set<string>()
+const previewListeners = new Set<() => void>()
+const getActivePreview = () => previewCandidates.values().next().value ?? null
+const getServerPreview = () => null
+
+function subscribeToPreview(listener: () => void) {
+  previewListeners.add(listener)
+  return () => { previewListeners.delete(listener) }
+}
+
+function thumbnailPriority(thumb: WallThumbnail) {
+  if (thumb.embedUrl) return 2
   return thumb.type === 'videoPoster' ? 1 : 0
 }
 
@@ -61,22 +75,26 @@ function hashInstanceId(value: string) {
   return hash >>> 0
 }
 
-export default function WallTile({ project, isHovered, warmHoverFrames, onMount, onKeyActivate }: WallTileProps) {
+export default function WallTile({ project, isHovered, warmHoverFrames, isModalOpen, onMount, onKeyActivate }: WallTileProps) {
   const ref      = useRef<HTMLDivElement>(null)
   const imgRef   = useRef<HTMLImageElement>(null)
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const isInView = useRef(false)
+  const [canPlay, setCanPlay] = useState(false)
+  const activePreview = useSyncExternalStore(subscribeToPreview, getActivePreview, getServerPreview)
 
   // Keep CMS order within each type and start on video media whenever available.
   const thumbnails = useMemo(() => {
-    const media = project.thumbnails?.length
+    const media: WallProject['thumbnails'] = project.thumbnails?.length
       ? project.thumbnails
       : project.thumbnail ? [project.thumbnail] : []
     const seen = new Set<string>()
-    return media.filter(thumb => {
-      if (!thumb.url || seen.has(thumb.url)) return false
-      seen.add(thumb.url)
-      return true
+    const fallbackImage = media.find(thumb => !thumb.type || thumb.type === 'image')?.url
+    return media.flatMap((thumb): WallThumbnail[] => {
+      const embedUrl = thumb.linkedVideoUrl ? getWallEmbedUrl(thumb.linkedVideoUrl) : undefined
+      const url = thumb.type === 'video' ? thumb.posterUrl ?? '' : thumb.url
+      const key = embedUrl ?? url
+      if (!key || seen.has(key)) return []
+      seen.add(key)
+      return [{ ...thumb, url: url || fallbackImage || '', embedUrl }]
     }).sort((a, b) => thumbnailPriority(b) - thumbnailPriority(a))
   }, [project.thumbnails, project.thumbnail])
   const instanceSeed = useMemo(() => hashInstanceId(project.id), [project.id])
@@ -84,18 +102,9 @@ export default function WallTile({ project, isHovered, warmHoverFrames, onMount,
   const initialThumbIndex = startingThumbs.length ? instanceSeed % startingThumbs.length : 0
   const cycleStep = instanceSeed % 2 === 0 ? 1 : -1
   const currentThumbIndex = useRef(initialThumbIndex)
-  const firstThumb   = thumbnails[initialThumbIndex] ?? { url: '', alt: '' }
-  const firstIsVideo = 'type' in firstThumb && firstThumb.type === 'video'
-
-  // Callback ref fires when React inserts the element, before any autoplay
-  // evaluation. Sets muted as a DOM property — the `muted` JSX prop only sets
-  // the HTML attribute, not the property browsers check for autoplay permission.
-  const setVideoRef = useCallback((el: HTMLVideoElement | null) => {
-    videoRef.current = el
-    if (!el) return
-    el.muted = true
-    el.defaultMuted = true
-  }, [])
+  const [shownIndex, setShownIndex] = useState(initialThumbIndex)
+  const shownThumb = thumbnails[shownIndex] ?? thumbnails[initialThumbIndex]
+  const embedUrl = shownThumb?.embedUrl
 
   useLayoutEffect(() => {
     onMount(project.id, ref.current)
@@ -105,93 +114,73 @@ export default function WallTile({ project, isHovered, warmHoverFrames, onMount,
   useEffect(() => {
     const tile = ref.current
     if (!warmHoverFrames || !tile || thumbnails.length < 2 || !window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    if (connection?.saveData) return
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       observer.disconnect()
       const cover = imgRef.current
       for (const thumb of thumbnails) {
-        if (thumbnailPriority(thumb) === 2 || thumb.url === cover?.getAttribute('src')) continue
-        void loadHoverFrame(thumb.url, 'auto').catch(() => {})
+        if (!thumb.url || thumb.embedUrl || thumb.url === cover?.getAttribute('src')) continue
+        void loadHoverFrame(thumb.url, 'low').catch(() => {})
       }
     })
     observer.observe(tile)
     return () => observer.disconnect()
   }, [thumbnails, warmHoverFrames])
 
-  useEffect(() => {
-    const video = videoRef.current
-    const tile = ref.current
-    if (!video || !tile || !thumbnails.some(thumb => thumbnailPriority(thumb) === 2)) return
-    const observer = new IntersectionObserver(([entry]) => {
-      isInView.current = entry.isIntersecting
-      if (!entry.isIntersecting) {
-        video.pause()
-      } else if (video.hasAttribute('src') && video.style.display !== 'none' && video.paused) {
-        void video.play().catch(() => {})
-      }
-    })
-    observer.observe(tile)
-    return () => {
-      observer.disconnect()
-      isInView.current = false
-      video.pause()
-      video.removeAttribute('src')
-      video.load()
-    }
-  }, [thumbnails])
+  const hasLinkedPreview = thumbnails.some(thumb => thumb.embedUrl)
 
-  // ── Thumbnail cycling and hover flash ─────────────────────────────────────
+  useEffect(() => {
+    const tile = ref.current
+    if (!hasLinkedPreview || !tile) return
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let visible = false
+    const update = () => setCanPlay(visible && !motion.matches)
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.intersectionRatio >= 0.6 &&
+        entry.boundingClientRect.width >= 200 && entry.boundingClientRect.height >= 200
+      update()
+    }, { threshold: 0.6 })
+    observer.observe(tile)
+    motion.addEventListener('change', update)
+    return () => {
+      motion.removeEventListener('change', update)
+      observer.disconnect()
+    }
+  }, [hasLinkedPreview])
+
+  const eligible = Boolean(embedUrl && canPlay && !isModalOpen)
+  useEffect(() => {
+    if (!eligible) return
+    previewCandidates.add(project.id)
+    previewListeners.forEach(listener => listener())
+    return () => {
+      previewCandidates.delete(project.id)
+      previewListeners.forEach(listener => listener())
+    }
+  }, [eligible, project.id])
+
+  // Thumbnail cycling and hover flash.
   useEffect(() => {
     const imgs = thumbnails
     const imageElement = imgRef.current
-    const videoElement = videoRef.current
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let active = true
     let stopTimer = () => {}
 
     const showThumb = (i: number) => {
-      const thumb = imgs[i]
-      if (!thumb) return
-      if ('type' in thumb && thumb.type === 'video') {
-        if (imageElement) imageElement.style.display = 'none'
-        if (videoElement) {
-          const v = videoElement
-          v.style.display = 'block'
-          if (v.getAttribute('src') !== thumb.url) {
-            v.poster = thumb.posterUrl ?? ''
-            v.src = thumb.url
-          }
-          v.muted = true
-          if (isInView.current && v.paused) void v.play().catch(() => {})
-        }
-      } else {
-        if (videoElement) {
-          if (videoElement.hasAttribute('src')) {
-            videoElement.pause()
-            videoElement.removeAttribute('src')
-            videoElement.load()
-          }
-          videoElement.style.display = 'none'
-        }
-        if (imageElement) {
-          const image = imageElement
-          image.style.display = 'block'
-          // Image URLs are already cropped with Sanity's saved hotspot.
-          image.style.objectPosition = '50% 50%'
-          image.alt = thumb.alt
-          if (image.getAttribute('src') !== thumb.url) image.src = thumb.url
-        }
-      }
+      if (imgs[i]) setShownIndex(i)
     }
 
     if (isHovered && !reducedMotion) {
-      const visibleImage = imageElement?.complete && imageElement.naturalWidth && imageElement.style.display !== 'none'
+      const visibleImage = imageElement?.complete && imageElement.naturalWidth
         ? imageElement.getAttribute('src')
         : null
       const current = imgs.findIndex(thumb => thumb.url === visibleImage)
       const ready = current < 0 ? [] : [current]
       const imageIndexes = imgs.flatMap((thumb, i) => {
-        if (i === current || thumbnailPriority(thumb) === 2) return []
+        if (i === current || !thumb.url || thumb.embedUrl) return []
         if (hoverFrames.get(thumb.url)?.pending !== null) return [i]
         ready.push(i)
         return []
@@ -221,7 +210,7 @@ export default function WallTile({ project, isHovered, warmHoverFrames, onMount,
     } else if (!isHovered) {
       currentThumbIndex.current = Math.min(currentThumbIndex.current, Math.max(0, imgs.length - 1))
       showThumb(currentThumbIndex.current)
-      if (imgs.length > 1) {
+      if (imgs.length > 1 && !reducedMotion) {
         const baseMs = 10000 + (instanceSeed * 2971 + 13) % 8000
         const schedule = () => {
           const nextMs = -baseMs * Math.log(Math.random() + 1e-10)
@@ -278,7 +267,7 @@ export default function WallTile({ project, isHovered, warmHoverFrames, onMount,
     >
       {/* Inner div — Wall controls the hover scale */}
       <div style={{ position: 'absolute', inset: 0, transformOrigin: 'center center', willChange: 'transform' }}>
-        {!firstThumb.url && (
+        {!shownThumb?.url && (
           <div style={{ ...mediaStyle, display: 'grid', placeItems: 'center', padding: 36, boxSizing: 'border-box', color: '#fff', fontSize: 28, textAlign: 'center' }}>
             {project.title}
           </div>
@@ -286,21 +275,21 @@ export default function WallTile({ project, isHovered, warmHoverFrames, onMount,
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           ref={imgRef}
-          src={firstIsVideo ? undefined : firstThumb.url || undefined}
-          alt={firstThumb.alt}
+          src={shownThumb?.url || undefined}
+          alt={shownThumb?.alt ?? ''}
           loading="lazy"
           draggable={false}
-          style={{ ...mediaStyle, display: firstIsVideo || !firstThumb.url ? 'none' : 'block' }}
+          style={{ ...mediaStyle, display: shownThumb?.url ? 'block' : 'none' }}
         />
-        <video
-          ref={setVideoRef}
-          src={firstIsVideo ? firstThumb.url : undefined}
-          poster={firstIsVideo ? firstThumb.posterUrl : undefined}
-          preload="none"
-          loop
-          playsInline
-          style={{ ...mediaStyle, display: firstIsVideo ? 'block' : 'none' }}
-        />
+        {embedUrl && eligible && activePreview === project.id && (
+          <iframe
+            src={embedUrl}
+            title={`${project.title} video preview`}
+            allow="autoplay"
+            tabIndex={-1}
+            style={{ ...mediaStyle, border: 0 }}
+          />
+        )}
         <div className={`mobile-tile-title${isHovered ? ' is-visible' : ''}`}>
           {project.title}
         </div>

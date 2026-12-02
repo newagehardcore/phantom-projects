@@ -587,6 +587,7 @@ export default function Wall({
               project={p}
               isHovered={hoveredTileId === p.id}
               warmHoverFrames={warmHoverFrames && !isModalOpen}
+              isModalOpen={isModalOpen}
               onMount={registerTile}
               onKeyActivate={onKeyActivate}
             />

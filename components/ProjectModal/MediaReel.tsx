@@ -63,7 +63,7 @@ export default function MediaReel({ project, videos }: MediaReelProps) {
 
   return (
     <div className="modal-media-reel">
-      {heroPhoto && <MediaItem kind="photo" data={heroPhoto} index={0} onLightbox={setLightboxIndex} priority />}
+      {heroPhoto && <MediaItem kind="photo" data={heroPhoto} index={0} onLightbox={setLightboxIndex} priority fullWidth />}
 
       {videos.map(({ key, item }, index) => (
         <div key={key} className={index === 0 ? 'modal-reel-first-video' : undefined}>
@@ -95,6 +95,7 @@ export default function MediaReel({ project, videos }: MediaReelProps) {
               data={photo}
               index={i + photoOffset}
               onLightbox={setLightboxIndex}
+              fullWidth={!heroPhoto && galleryPhotos.length === 1}
             />
           ))}
         </div>

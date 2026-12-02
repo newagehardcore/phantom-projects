@@ -4,6 +4,30 @@ import { AudioDropInput, VideoDropInput } from '../components/MediaDropInput'
 import MonthYearInput from '../components/MonthYearInput'
 import { MAX_THUMBNAIL_ZOOM } from '../../lib/thumbnailImage'
 
+const archivedOriginalVideo = defineField({
+  name: 'originalFile',
+  title: 'Archived original',
+  type: 'file',
+  readOnly: true,
+  description: 'Original upload retained after switching playback.',
+  hidden: ({ value }) => !value,
+})
+
+const videoDisplayRole = defineField({
+  name: 'displayRole',
+  title: 'Show in',
+  type: 'string',
+  initialValue: 'both',
+  options: {
+    list: [
+      { title: 'Wall thumbnail cycling only', value: 'thumbnail' },
+      { title: 'Project modal only', value: 'project' },
+      { title: 'Both (thumbnail cycling + modal)', value: 'both' },
+    ],
+    layout: 'radio',
+  },
+})
+
 export const projectSchema = defineType({
   name: 'project',
   title: 'Project',
@@ -224,23 +248,18 @@ export const projectSchema = defineType({
           name: 'uploadedVideo',
           title: 'Uploaded Video',
           fields: [
-            defineField({ name: 'file', type: 'file' }),
-            defineField({ name: 'caption', type: 'string' }),
-            defineField({ name: 'poster', title: 'Video preview image', type: 'image', options: { hotspot: true }, description: 'Optional still shown before playback. Overrides the automatic preview.' }),
+            defineField({ name: 'file', title: 'Video file', type: 'file' }),
+            archivedOriginalVideo,
             defineField({
-              name: 'displayRole',
-              title: 'Show in',
-              type: 'string',
-              initialValue: 'both',
-              options: {
-                list: [
-                  { title: 'Wall thumbnail cycling only', value: 'thumbnail' },
-                  { title: 'Project modal only', value: 'project' },
-                  { title: 'Both (thumbnail cycling + modal)', value: 'both' },
-                ],
-                layout: 'radio',
-              },
+              name: 'webFile',
+              title: 'Web playback copy',
+              type: 'file',
+              description: 'Upload a smaller web encode here. The site uses it for playback and keeps the original stored separately.',
+              options: { accept: 'video/mp4,video/webm,.mp4,.webm' },
             }),
+            defineField({ name: 'caption', type: 'string' }),
+            defineField({ name: 'poster', title: 'Video preview image', type: 'image', options: { hotspot: true }, description: 'Optional still shown before playback and used for wall thumbnails.' }),
+            videoDisplayRole,
           ],
         },
         {
@@ -251,6 +270,21 @@ export const projectSchema = defineType({
             defineField({ name: 'url', type: 'url', description: 'YouTube or Vimeo URL' }),
             defineField({ name: 'caption', type: 'string' }),
             defineField({ name: 'poster', title: 'Video preview image', type: 'image', options: { hotspot: true }, description: 'Optional still shown before playback. Overrides the automatic preview.' }),
+            videoDisplayRole,
+            defineField({
+              name: 'wallPlayback',
+              title: 'Play video on the wall',
+              type: 'boolean',
+              description: 'Turn off to use the poster as a still frame in the thumbnail cycle.',
+            }),
+            archivedOriginalVideo,
+            defineField({
+              name: 'webFile',
+              title: 'Archived web encode',
+              type: 'file',
+              readOnly: true,
+              hidden: ({ value }) => !value,
+            }),
           ],
         },
       ],

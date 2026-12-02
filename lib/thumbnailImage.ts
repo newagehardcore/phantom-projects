@@ -7,8 +7,8 @@ export type ThumbnailImage = {
   thumbnailZoom?: number
 }
 
-export const WALL_THUMBNAIL_WIDTH = 900
-export const WALL_THUMBNAIL_HEIGHT = 640
+export const WALL_THUMBNAIL_WIDTH = 720
+export const WALL_THUMBNAIL_HEIGHT = 512
 export const MAX_THUMBNAIL_ZOOM = 4
 
 export function thumbnailImageUrl(builder: ImageUrlBuilder, image: ThumbnailImage) {
@@ -17,7 +17,7 @@ export function thumbnailImageUrl(builder: ImageUrlBuilder, image: ThumbnailImag
   if (!ref || !dimensions) return ''
 
   const url = builder.image(image as SanityImageSource)
-    .width(WALL_THUMBNAIL_WIDTH).height(WALL_THUMBNAIL_HEIGHT).fit('crop').auto('format')
+    .width(WALL_THUMBNAIL_WIDTH).height(WALL_THUMBNAIL_HEIGHT).fit('crop').auto('format').quality(82)
   const zoom = Math.min(MAX_THUMBNAIL_ZOOM, image.thumbnailZoom ?? 1)
   // At 1×, retain the exact crop Sanity calculates from the saved hotspot.
   if (!Number.isFinite(zoom) || zoom <= 1) return url.url()

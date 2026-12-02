@@ -50,14 +50,18 @@ export async function fetchProjects(): Promise<Project[]> {
           alt,
           "focus": { "x": coalesce(hotspot.x, 0.5), "y": coalesce(hotspot.y, 0.5) },
         },
-        ...videos[_type == "uploadedVideo" && coalesce(displayRole, "both") in ["thumbnail", "both"] && defined(file.asset->url)]{
-          "url": file.asset->url,
-          "posterUrl": poster.asset->url,
-          "alt": coalesce(caption, ""),
-          "type": "video",
-        },
-        ...videos[_type == "linkedVideo" && defined(poster.asset->url)]{
+        ...videos[_type == "uploadedVideo" && coalesce(displayRole, "both") in ["thumbnail", "both"] && defined(poster.asset->url)]{
+          "asset": poster.asset,
           "url": poster.asset->url,
+          "alt": coalesce(caption, ""),
+          "type": "videoPoster",
+        },
+        ...videos[_type == "linkedVideo" && defined(url) &&
+          coalesce(displayRole, "both") in ["thumbnail", "both"] &&
+          (wallPlayback != false || defined(poster.asset->url))]{
+          "asset": poster.asset,
+          "url": coalesce(poster.asset->url, ""),
+          "linkedVideoUrl": select(wallPlayback != false => url),
           "alt": coalesce(caption, ""),
           "type": "videoPoster",
         },
@@ -70,10 +74,10 @@ export async function fetchProjects(): Promise<Project[]> {
         "height": asset->metadata.dimensions.height,
         hotspot,
       },
-      "videos": videos[_type == "linkedVideo" || displayRole != "thumbnail"]{
+      "videos": videos[coalesce(displayRole, "both") != "thumbnail"]{
         "_type": _type,
         "_key": _key,
-        "fileUrl": select(_type == "uploadedVideo" => file.asset->url),
+        "fileUrl": select(_type == "uploadedVideo" => coalesce(webFile.asset->url, file.asset->url)),
         "posterUrl": poster.asset->url,
         "url": select(_type == "linkedVideo" => url),
         caption,
@@ -96,7 +100,6 @@ export async function fetchProjects(): Promise<Project[]> {
     audio: project.audio ?? [],
     links: project.links ?? [],
     thumbnails: (project.thumbnails ?? []).map((thumb) => {
-      if (thumb.type === 'video') return thumb
       return {
         ...thumb,
         url: thumbnailImageUrl(builder, thumb) || thumb.url,

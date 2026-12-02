@@ -1,14 +1,14 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
-import { getVideoPoster } from '@/lib/videoPoster'
+import { projectImageSources, projectPosterUrl } from '@/lib/projectImage'
 import AudioPlayer from './AudioPlayer'
 import { getEmbedUrl } from '@/lib/wallUtils'
 import type { PhotoAsset, VideoItem, AudioItem } from '@/lib/types'
 
 // Discriminated union passed to MediaItem so it knows which type to render
 export type MediaItemData =
-  | { kind: 'photo'; data: PhotoAsset; index: number; onLightbox: (index: number) => void; priority?: boolean }
+  | { kind: 'photo'; data: PhotoAsset; index: number; onLightbox: (index: number) => void; priority?: boolean; fullWidth?: boolean }
   | { kind: 'video'; data: VideoItem }
   | { kind: 'externalVideo'; href: string; title: string; poster?: string }
   | { kind: 'audio'; data: AudioItem }
@@ -23,12 +23,15 @@ export default function MediaItem(props: MediaItemData) {
   }
 
   if (props.kind === 'photo') {
-    const { data, index, onLightbox, priority } = props
+    const { data, index, onLightbox, priority, fullWidth } = props
+    const sizes = fullWidth
+      ? '(max-width: 800px) calc(100vw - 52px), (max-width: 1400px) 62vw, 843px'
+      : '(max-width: 800px) calc(50vw - 30px), (max-width: 1400px) 31vw, 418px'
     return (
       <div style={{ marginBottom: 16 }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={data.url}
+          {...projectImageSources(data, fullWidth ? 1600 : 960, 85, sizes)}
           alt={data.alt ?? ''}
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : undefined}
@@ -96,8 +99,10 @@ function VideoPreview({ poster, title, aspectRatio, href, onPlay }: VideoPreview
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={poster}
-          src={poster}
+          src={projectPosterUrl(poster)}
           alt=""
+          loading="lazy"
+          decoding="async"
           onError={() => setFailedPoster(poster)}
         />
       )}
@@ -120,44 +125,30 @@ function VideoPreview({ poster, title, aspectRatio, href, onPlay }: VideoPreview
 
 function UploadedVideo({ src, posterUrl, title }: { src: string; posterUrl?: string; title: string }) {
   const [aspectRatio, setAspectRatio] = useState('16 / 9')
-  const [generatedPoster, setGeneratedPoster] = useState<string>()
   const videoRef = useRef<HTMLVideoElement>(null)
-  const [playing, setPlaying] = useState(false)
-
-  useEffect(() => {
-    if (posterUrl || !videoRef.current) return
-    let active = true
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return
-      observer.disconnect()
-      getVideoPoster(src).then(poster => { if (active) setGeneratedPoster(poster) })
-    }, { rootMargin: '200px' })
-    observer.observe(videoRef.current)
-    return () => { active = false; observer.disconnect() }
-  }, [src, posterUrl])
+  const [started, setStarted] = useState(false)
 
   return (
     <div style={{ width: '100%', aspectRatio, background: '#000', position: 'relative' }}>
       <video
         ref={videoRef}
-        src={src}
-        poster={posterUrl ?? generatedPoster}
-        preload="metadata"
-        controls
+        preload="none"
+        controls={started}
         playsInline
         aria-label={title}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
+        onPlaying={() => setStarted(true)}
         onLoadedMetadata={(event) => {
           const video = event.currentTarget
           if (video.videoWidth && video.videoHeight) setAspectRatio(`${video.videoWidth} / ${video.videoHeight}`)
         }}
         style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
       />
-      {!playing && <div style={{ position: 'absolute', inset: 0 }}>
-        <VideoPreview poster={posterUrl ?? generatedPoster} title={title} aspectRatio={aspectRatio} onPlay={() => {
-          videoRef.current?.play().catch(() => setPlaying(false))
+      {!started && <div style={{ position: 'absolute', inset: 0 }}>
+        <VideoPreview poster={posterUrl} title={title} aspectRatio={aspectRatio} onPlay={() => {
+          const video = videoRef.current
+          if (!video) return
+          if (!video.hasAttribute('src') || video.error) video.src = src
+          void video.play().catch(() => {})
         }} />
       </div>}
     </div>

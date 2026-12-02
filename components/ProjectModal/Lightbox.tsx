@@ -4,6 +4,7 @@ import { useEffect, useRef, useCallback } from 'react'
 import { gsap } from 'gsap'
 import { createPortal } from 'react-dom'
 import ModalToolbar from './ModalToolbar'
+import { projectImageSources } from '@/lib/projectImage'
 import type { PhotoAsset } from '@/lib/types'
 
 interface LightboxProps {
@@ -79,7 +80,11 @@ export default function Lightbox({ photos, index, onClose, onNav }: LightboxProp
         />
         <div className="lightbox-image-stage">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.url} alt={photo.alt ?? ''} />
+          <img
+            {...projectImageSources(photo, 2048, 90, '(min-width: 1137px) 976px, calc(88vw - 24px)')}
+            alt={photo.alt ?? ''}
+            style={{ width: 'auto', height: 'auto' }}
+          />
         </div>
       </div>
     </div>,

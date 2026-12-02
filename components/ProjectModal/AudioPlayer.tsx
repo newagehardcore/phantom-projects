@@ -26,6 +26,7 @@ export default function AudioPlayer({ src, caption }: AudioPlayerProps) {
       return
     }
     try {
+      if (!audio.hasAttribute('src') || audio.error) audio.src = src
       await audio.play()
     } catch {
       setPlaying(false)
@@ -36,8 +37,7 @@ export default function AudioPlayer({ src, caption }: AudioPlayerProps) {
     <div className="audio-player">
       <audio
         ref={audioRef}
-        src={src}
-        preload="metadata"
+        preload="none"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}

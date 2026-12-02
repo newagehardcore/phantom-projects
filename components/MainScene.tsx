@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Wall from './Wall/Wall'
 import HUD from './HUD/HUD'
 import ProjectModal from './ProjectModal/ProjectModal'
-import { useProjectImagePreload } from './ProjectModal/useProjectImagePreload'
 import { layoutProjects } from '@/lib/wallUtils'
 import type { Project, WallProject, FilterType } from '@/lib/types'
 import { TILE_W, TILE_H } from '@/lib/wallUtils'
@@ -43,7 +42,6 @@ export default function MainScene({ projects }: MainSceneProps) {
   const [driftResetKey, setDriftResetKey] = useState(0)
   const [initialThumbnailsSettled, setInitialThumbnailsSettled] = useState(false)
   const handleInitialThumbnailsSettled = useCallback(() => setInitialThumbnailsSettled(true), [])
-  useProjectImagePreload(projects, initialThumbnailsSettled, searchParams.has('project'))
 
   // Re-layout whenever filter or search changes — results always tile to fill the wall
   const wallProjects = useMemo(() => {
