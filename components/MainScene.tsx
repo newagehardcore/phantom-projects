@@ -7,6 +7,7 @@ import HUD from './HUD/HUD'
 import ProjectModal from './ProjectModal/ProjectModal'
 import { layoutProjects } from '@/lib/wallUtils'
 import type { Project, WallProject, FilterType } from '@/lib/types'
+import { FILTER_OPTIONS } from '@/lib/types'
 import { TILE_W, TILE_H } from '@/lib/wallUtils'
 
 interface MainSceneProps {
@@ -124,6 +125,7 @@ export default function MainScene({ projects }: MainSceneProps) {
 
   const filterFromModal = useCallback((filter: FilterType | { role: string }) => {
     if (typeof filter === 'string') {
+      if (!FILTER_OPTIONS.includes(filter)) return
       setActiveFilter(filter)
       setActiveRole(null)
     } else {

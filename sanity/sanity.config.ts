@@ -30,7 +30,15 @@ export default defineConfig({
                   .documentId('about')
               ),
             S.divider(),
-            S.documentTypeListItem('project').title('Projects'),
+            S.documentTypeListItem('project')
+              .title('Projects')
+              .child(S.documentList().title('Projects').schemaType('project')
+                .filter('_type == "project" && archived != true')),
+            S.listItem()
+              .title('Archived Projects')
+              .id('archived-projects')
+              .child(S.documentList().title('Archived Projects').schemaType('project')
+                .filter('_type == "project" && archived == true')),
           ]),
     }),
     visionTool(),

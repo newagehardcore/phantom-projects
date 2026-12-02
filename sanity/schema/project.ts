@@ -34,6 +34,13 @@ export const projectSchema = defineType({
   type: 'document',
   fields: [
     defineField({
+      name: 'archived',
+      title: 'Archived',
+      type: 'boolean',
+      description: 'Publish this setting to hide the project from the public site or restore it.',
+      initialValue: false,
+    }),
+    defineField({
       name: 'slug',
       title: 'Slug',
       type: 'slug',
@@ -109,6 +116,7 @@ export const projectSchema = defineType({
           { title: 'Fashion', value: 'Fashion' },
           { title: 'Performance', value: 'Performance' },
           { title: 'Releases', value: 'Releases' },
+          { title: 'Collaborations', value: 'Collaborations' },
           { title: 'Campaign', value: 'Campaign' },
         ],
         layout: 'grid',

@@ -1,7 +1,7 @@
-export type ProjectType = 'Film' | 'Art' | 'Fashion' | 'Performance' | 'Releases' | 'Campaign'
+export type ProjectType = 'Film' | 'Art' | 'Fashion' | 'Performance' | 'Releases' | 'Campaign' | 'Collaborations'
 export type FilterType = 'All' | ProjectType
 
-export const FILTER_OPTIONS: FilterType[] = ['All', 'Film', 'Art', 'Fashion', 'Campaign', 'Performance', 'Releases']
+export const FILTER_OPTIONS: FilterType[] = ['All', 'Film', 'Art', 'Fashion', 'Campaign', 'Performance', 'Collaborations']
 
 export interface ThumbnailAsset {
   url: string
