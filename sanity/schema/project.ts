@@ -283,7 +283,7 @@ export const projectSchema = defineType({
               name: 'wallPlayback',
               title: 'Play video on the wall',
               type: 'boolean',
-              description: 'Turn off to use the poster as a still frame in the thumbnail cycle.',
+              hidden: true,
             }),
             archivedOriginalVideo,
             defineField({

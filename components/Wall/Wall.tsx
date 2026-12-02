@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from 'react'
 import gsap from 'gsap'
 import WallTile from './WallTile'
 import Vignette from './Vignette'
@@ -63,6 +63,18 @@ export default function Wall({
   const [displayedProjects, setDisplayedProjects] = useState<WallProject[]>(projects)
   // Keep layout data for the full repeated wall, but mount DOM only near the camera.
   const [mountedProjects, setMountedProjects] = useState<WallProject[]>([])
+  const thumbnailSlots = useMemo(() => {
+    const counts = new Map<string, number>()
+    const indexes = mountedProjects.map(({ slug }) => {
+      const index = counts.get(slug) ?? 0
+      counts.set(slug, index + 1)
+      return index
+    })
+    return mountedProjects.map(({ slug }, i) => ({
+      index: indexes[i],
+      count: counts.get(slug) ?? 1,
+    }))
+  }, [mountedProjects])
   const mountedProjectIds = useRef(new Set<string>())
   const mountedSource = useRef<WallProject[]>(null)
   const lastCullCam = useRef({ x: Number.NaN, y: Number.NaN })
@@ -581,13 +593,13 @@ export default function Wall({
             willChange: 'transform',
           }}
         >
-          {mountedProjects.map((p) => (
+          {mountedProjects.map((p, i) => (
             <WallTile
               key={p.id}
               project={p}
               isHovered={hoveredTileId === p.id}
               warmHoverFrames={warmHoverFrames && !isModalOpen}
-              isModalOpen={isModalOpen}
+              thumbnailSlot={thumbnailSlots[i]}
               onMount={registerTile}
               onKeyActivate={onKeyActivate}
             />

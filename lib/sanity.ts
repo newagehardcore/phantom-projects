@@ -56,12 +56,11 @@ export async function fetchProjects(): Promise<Project[]> {
           "alt": coalesce(caption, ""),
           "type": "videoPoster",
         },
-        ...videos[_type == "linkedVideo" && defined(url) &&
+        ...videos[_type == "linkedVideo" && defined(poster.asset->url) &&
           coalesce(displayRole, "both") in ["thumbnail", "both"] &&
-          (wallPlayback != false || defined(poster.asset->url))]{
+          defined(url)]{
           "asset": poster.asset,
-          "url": coalesce(poster.asset->url, ""),
-          "linkedVideoUrl": select(wallPlayback != false => url),
+          "url": poster.asset->url,
           "alt": coalesce(caption, ""),
           "type": "videoPoster",
         },

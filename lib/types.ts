@@ -70,7 +70,7 @@ export interface Project {
   watchOn?: LinkedItem[]
   thumbnail?: ThumbnailAsset
   /** Photos, video posters, and linked previews shown on the wall tile. */
-  thumbnails: { url: string; alt: string; type?: 'image' | 'video' | 'videoPoster'; posterUrl?: string; linkedVideoUrl?: string; focus?: { x: number; y: number } }[]
+  thumbnails: { url: string; alt: string; type?: 'image' | 'video' | 'videoPoster'; posterUrl?: string; focus?: { x: number; y: number } }[]
   photos: PhotoAsset[]
   videos: VideoItem[]
   audio: AudioItem[]

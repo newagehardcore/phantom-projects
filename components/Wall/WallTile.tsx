@@ -1,14 +1,13 @@
 'use client'
 
-import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from 'react'
 import type { WallProject } from '@/lib/types'
-import { getWallEmbedUrl } from './wallEmbed'
 
 interface WallTileProps {
   project: WallProject
   isHovered: boolean
   warmHoverFrames: boolean
-  isModalOpen: boolean
+  thumbnailSlot: { index: number; count: number }
   onMount: (instanceId: string, el: HTMLDivElement | null) => void
   onKeyActivate: (slug: string) => void
 }
@@ -49,23 +48,6 @@ function loadHoverFrame(url: string, priority: 'low' | 'high') {
   return frame.decoded
 }
 
-type WallThumbnail = WallProject['thumbnails'][number] & { embedUrl?: string }
-
-const previewCandidates = new Set<string>()
-const previewListeners = new Set<() => void>()
-const getActivePreview = () => previewCandidates.values().next().value ?? null
-const getServerPreview = () => null
-
-function subscribeToPreview(listener: () => void) {
-  previewListeners.add(listener)
-  return () => { previewListeners.delete(listener) }
-}
-
-function thumbnailPriority(thumb: WallThumbnail) {
-  if (thumb.embedUrl) return 2
-  return thumb.type === 'videoPoster' ? 1 : 0
-}
-
 function hashInstanceId(value: string) {
   let hash = 2166136261
   for (let i = 0; i < value.length; i++) {
@@ -75,36 +57,34 @@ function hashInstanceId(value: string) {
   return hash >>> 0
 }
 
-export default function WallTile({ project, isHovered, warmHoverFrames, isModalOpen, onMount, onKeyActivate }: WallTileProps) {
-  const ref      = useRef<HTMLDivElement>(null)
-  const imgRef   = useRef<HTMLImageElement>(null)
-  const [canPlay, setCanPlay] = useState(false)
-  const activePreview = useSyncExternalStore(subscribeToPreview, getActivePreview, getServerPreview)
+export default function WallTile({ project, isHovered, warmHoverFrames, thumbnailSlot, onMount, onKeyActivate }: WallTileProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const { index, count } = thumbnailSlot
 
-  // Keep CMS order within each type and start on video media whenever available.
   const thumbnails = useMemo(() => {
     const media: WallProject['thumbnails'] = project.thumbnails?.length
       ? project.thumbnails
       : project.thumbnail ? [project.thumbnail] : []
     const seen = new Set<string>()
-    const fallbackImage = media.find(thumb => !thumb.type || thumb.type === 'image')?.url
-    return media.flatMap((thumb): WallThumbnail[] => {
-      const embedUrl = thumb.linkedVideoUrl ? getWallEmbedUrl(thumb.linkedVideoUrl) : undefined
+    const stills = media.flatMap(thumb => {
       const url = thumb.type === 'video' ? thumb.posterUrl ?? '' : thumb.url
-      const key = embedUrl ?? url
-      if (!key || seen.has(key)) return []
-      seen.add(key)
-      return [{ ...thumb, url: url || fallbackImage || '', embedUrl }]
-    }).sort((a, b) => thumbnailPriority(b) - thumbnailPriority(a))
-  }, [project.thumbnails, project.thumbnail])
+      if (!url || seen.has(url)) return []
+      seen.add(url)
+      return [{ ...thumb, url }]
+    })
+
+    if (count === 1 || !stills.length) return stills
+
+    // Give repeated tiles disjoint image sets until every still is in use.
+    const slots = Math.min(count, stills.length)
+    return stills.filter((_, i) => i % slots === index % slots)
+  }, [project.thumbnails, project.thumbnail, index, count])
   const instanceSeed = useMemo(() => hashInstanceId(project.id), [project.id])
-  const startingThumbs = thumbnails.filter(thumb => thumbnailPriority(thumb) === thumbnailPriority(thumbnails[0]))
-  const initialThumbIndex = startingThumbs.length ? instanceSeed % startingThumbs.length : 0
   const cycleStep = instanceSeed % 2 === 0 ? 1 : -1
-  const currentThumbIndex = useRef(initialThumbIndex)
-  const [shownIndex, setShownIndex] = useState(initialThumbIndex)
-  const shownThumb = thumbnails[shownIndex] ?? thumbnails[initialThumbIndex]
-  const embedUrl = shownThumb?.embedUrl
+  const currentThumbIndex = useRef(0)
+  const [shownIndex, setShownIndex] = useState(0)
+  const shownThumb = thumbnails[shownIndex] ?? thumbnails[0]
 
   useLayoutEffect(() => {
     onMount(project.id, ref.current)
@@ -121,45 +101,13 @@ export default function WallTile({ project, isHovered, warmHoverFrames, isModalO
       observer.disconnect()
       const cover = imgRef.current
       for (const thumb of thumbnails) {
-        if (!thumb.url || thumb.embedUrl || thumb.url === cover?.getAttribute('src')) continue
+        if (thumb.url === cover?.getAttribute('src')) continue
         void loadHoverFrame(thumb.url, 'low').catch(() => {})
       }
     })
     observer.observe(tile)
     return () => observer.disconnect()
   }, [thumbnails, warmHoverFrames])
-
-  const hasLinkedPreview = thumbnails.some(thumb => thumb.embedUrl)
-
-  useEffect(() => {
-    const tile = ref.current
-    if (!hasLinkedPreview || !tile) return
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    let visible = false
-    const update = () => setCanPlay(visible && !motion.matches)
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.intersectionRatio >= 0.6 &&
-        entry.boundingClientRect.width >= 200 && entry.boundingClientRect.height >= 200
-      update()
-    }, { threshold: 0.6 })
-    observer.observe(tile)
-    motion.addEventListener('change', update)
-    return () => {
-      motion.removeEventListener('change', update)
-      observer.disconnect()
-    }
-  }, [hasLinkedPreview])
-
-  const eligible = Boolean(embedUrl && canPlay && !isModalOpen)
-  useEffect(() => {
-    if (!eligible) return
-    previewCandidates.add(project.id)
-    previewListeners.forEach(listener => listener())
-    return () => {
-      previewCandidates.delete(project.id)
-      previewListeners.forEach(listener => listener())
-    }
-  }, [eligible, project.id])
 
   // Thumbnail cycling and hover flash.
   useEffect(() => {
@@ -180,7 +128,7 @@ export default function WallTile({ project, isHovered, warmHoverFrames, isModalO
       const current = imgs.findIndex(thumb => thumb.url === visibleImage)
       const ready = current < 0 ? [] : [current]
       const imageIndexes = imgs.flatMap((thumb, i) => {
-        if (i === current || !thumb.url || thumb.embedUrl) return []
+        if (i === current) return []
         if (hoverFrames.get(thumb.url)?.pending !== null) return [i]
         ready.push(i)
         return []
@@ -281,15 +229,6 @@ export default function WallTile({ project, isHovered, warmHoverFrames, isModalO
           draggable={false}
           style={{ ...mediaStyle, display: shownThumb?.url ? 'block' : 'none' }}
         />
-        {embedUrl && eligible && activePreview === project.id && (
-          <iframe
-            src={embedUrl}
-            title={`${project.title} video preview`}
-            allow="autoplay"
-            tabIndex={-1}
-            style={{ ...mediaStyle, border: 0 }}
-          />
-        )}
         <div className={`mobile-tile-title${isHovered ? ' is-visible' : ''}`}>
           {project.title}
         </div>
