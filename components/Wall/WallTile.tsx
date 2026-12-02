@@ -67,24 +67,27 @@ export default function WallTile({ project, isHovered, warmHoverFrames, thumbnai
       ? project.thumbnails
       : project.thumbnail ? [project.thumbnail] : []
     const seen = new Set<string>()
-    const stills = media.flatMap(thumb => {
+    return media.flatMap(thumb => {
       const url = thumb.type === 'video' ? thumb.posterUrl ?? '' : thumb.url
       if (!url || seen.has(url)) return []
       seen.add(url)
       return [{ ...thumb, url }]
     })
+  }, [project.thumbnails, project.thumbnail])
 
-    if (count === 1 || !stills.length) return stills
-
+  const idleThumbnails = useMemo(() => {
+    if (count === 1 || !thumbnails.length) return thumbnails
     // Give repeated tiles disjoint image sets until every still is in use.
-    const slots = Math.min(count, stills.length)
-    return stills.filter((_, i) => i % slots === index % slots)
-  }, [project.thumbnails, project.thumbnail, index, count])
+    const slots = Math.min(count, thumbnails.length)
+    return thumbnails.filter((_, i) => i % slots === index % slots)
+  }, [thumbnails, index, count])
   const instanceSeed = useMemo(() => hashInstanceId(project.id), [project.id])
   const cycleStep = instanceSeed % 2 === 0 ? 1 : -1
   const currentThumbIndex = useRef(0)
   const [shownIndex, setShownIndex] = useState(0)
-  const shownThumb = thumbnails[shownIndex] ?? thumbnails[0]
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null)
+  const hoverThumb = isHovered && hoverIndex !== null ? thumbnails[hoverIndex] : undefined
+  const shownThumb = hoverThumb ?? idleThumbnails[shownIndex] ?? idleThumbnails[0]
 
   useLayoutEffect(() => {
     onMount(project.id, ref.current)
@@ -111,14 +114,17 @@ export default function WallTile({ project, isHovered, warmHoverFrames, thumbnai
 
   // Thumbnail cycling and hover flash.
   useEffect(() => {
-    const imgs = thumbnails
+    const imgs = isHovered ? thumbnails : idleThumbnails
     const imageElement = imgRef.current
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let active = true
     let stopTimer = () => {}
 
     const showThumb = (i: number) => {
-      if (imgs[i]) setShownIndex(i)
+      if (imgs[i]) {
+        if (isHovered) setHoverIndex(i)
+        else setShownIndex(i)
+      }
     }
 
     if (isHovered && !reducedMotion) {
@@ -135,8 +141,7 @@ export default function WallTile({ project, isHovered, warmHoverFrames, thumbnai
       })
 
       function startCycle() {
-        let index = 1
-        showThumb(ready[index])
+        let index = 0
         const timer = window.setInterval(() => {
           index = (index + 1) % ready.length
           showThumb(ready[index])
@@ -176,8 +181,9 @@ export default function WallTile({ project, isHovered, warmHoverFrames, thumbnai
     return () => {
       active = false
       stopTimer()
+      if (isHovered) setHoverIndex(null)
     }
-  }, [project.id, thumbnails, isHovered, instanceSeed, cycleStep])
+  }, [project.id, thumbnails, idleThumbnails, isHovered, instanceSeed, cycleStep])
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
