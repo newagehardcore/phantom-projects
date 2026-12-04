@@ -63,7 +63,6 @@
 .wall-search:focus-within { outline: 2px solid #fff; outline-offset: 3px; }
 
 .mobile-tile-title { display: none; }
-.mobile-featured-video { display: none; }
 .mobile-site-title { display: none; }
 
 @media (min-width: 641px) {
@@ -371,9 +370,8 @@ h1, h2, h3, h4 {
   .project-modal-card { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 12px; }
   .modal-heading { align-items: start; flex-direction: column; gap: 6px; }
   .modal-description { max-width: none; }
-  .mobile-featured-video { display: block; }
-  .mobile-featured-video > div { margin-bottom: 0 !important; }
-  .modal-reel-first-video { display: none; }
+  .mobile-featured-media { min-width: 0; margin-inline: calc(-1 * var(--modal-gutter)); }
+  .mobile-featured-media > div { margin-bottom: 0 !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; transition-duration: .01ms !important; }

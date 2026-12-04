@@ -1,13 +1,13 @@
 'use client'
 
-import { useState } from 'react'
 import MediaItem, { type MediaItemData } from './MediaItem'
-import Lightbox from './Lightbox'
 import type { WallProject } from '@/lib/types'
 
 interface MediaReelProps {
   project: WallProject
   videos: ReturnType<typeof getProjectVideos>
+  featuredInHeader: boolean
+  onLightbox: (index: number) => void
 }
 
 const disArtPosters = new Map([
@@ -55,18 +55,20 @@ export function getProjectVideos(project: Pick<WallProject, 'watchOn' | 'title' 
   return videos
 }
 
-export default function MediaReel({ project, videos }: MediaReelProps) {
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+export default function MediaReel({ project, videos, featuredInHeader, onLightbox }: MediaReelProps) {
   const heroPhoto = videos.length === 0 ? project.photos?.[0] : undefined
   const photoOffset = heroPhoto ? 1 : 0
   const galleryPhotos = project.photos?.slice(photoOffset)
+  const reelVideos = featuredInHeader ? videos.slice(1) : videos
 
   return (
     <div className="modal-media-reel">
-      {heroPhoto && <MediaItem kind="photo" data={heroPhoto} index={0} onLightbox={setLightboxIndex} priority fullWidth />}
+      {heroPhoto && !featuredInHeader && (
+        <MediaItem kind="photo" data={heroPhoto} index={0} onLightbox={onLightbox} priority fullWidth />
+      )}
 
-      {videos.map(({ key, item }, index) => (
-        <div key={key} className={index === 0 ? 'modal-reel-first-video' : undefined}>
+      {reelVideos.map(({ key, item }) => (
+        <div key={key}>
           <MediaItem {...item} />
         </div>
       ))}
@@ -94,20 +96,11 @@ export default function MediaReel({ project, videos }: MediaReelProps) {
               kind="photo"
               data={photo}
               index={i + photoOffset}
-              onLightbox={setLightboxIndex}
+              onLightbox={onLightbox}
               fullWidth={!heroPhoto && galleryPhotos.length === 1}
             />
           ))}
         </div>
-      )}
-
-      {lightboxIndex !== null && (
-        <Lightbox
-          photos={project.photos}
-          index={lightboxIndex}
-          onClose={() => setLightboxIndex(null)}
-          onNav={setLightboxIndex}
-        />
       )}
     </div>
   )

@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState, useSyncExternalStore } from 'react'
 import { gsap } from 'gsap'
 import MediaReel, { getProjectVideos } from './MediaReel'
 import MediaItem from './MediaItem'
+import Lightbox from './Lightbox'
 import ModalToolbar from './ModalToolbar'
 import type { WallProject, LinkedItem } from '@/lib/types'
 import type { FilterType } from '@/lib/types'
@@ -12,6 +13,22 @@ const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ]
+
+const mobileLayoutQuery = '(max-width: 800px)'
+
+function subscribeToMobileLayout(onChange: () => void) {
+  const query = window.matchMedia(mobileLayoutQuery)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function getMobileLayout() {
+  return window.matchMedia(mobileLayoutQuery).matches
+}
+
+function getServerMobileLayout() {
+  return false
+}
 
 function formatProjectDate(date: string) {
   const stored = date.trim().match(/^(\d{4})-(0[1-9]|1[0-2])$/)
@@ -32,6 +49,10 @@ interface ProjectModalProps {
 export default function ProjectModal({ project, onClose, onFilter, onPrevious, onNext }: ProjectModalProps) {
   const videos = getProjectVideos(project)
   const featuredVideo = videos[0]
+  const featuredPhoto = featuredVideo ? undefined : project.photos?.[0]
+  const mobileLayout = useSyncExternalStore(subscribeToMobileLayout, getMobileLayout, getServerMobileLayout)
+  const [lightbox, setLightbox] = useState<{ projectId: string; index: number } | null>(null)
+  const openPhoto = (index: number) => setLightbox({ projectId: project.id, index })
   const subtitle = project.subtitleType === 'None' && project.subtitleName
     ? `“${project.subtitleName}”`
     : project.subtitleName
@@ -83,13 +104,13 @@ export default function ProjectModal({ project, onClose, onFilter, onPrevious, o
   useEffect(() => {
     const modal = modalRef.current
     if (!modal) return
-    const focusable = modal.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), [href], input, select, textarea, iframe, video[controls], audio[controls], [tabindex]:not([tabindex="-1"])'
-    )
-    const first = focusable[0]
-    const last  = focusable[focusable.length - 1]
     const trap  = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return
+      const focusable = modal.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input, select, textarea, iframe, video[controls], audio[controls], [tabindex]:not([tabindex="-1"])'
+      )
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
       if (e.shiftKey) {
         if (document.activeElement === first) { e.preventDefault(); last?.focus() }
       } else {
@@ -98,7 +119,7 @@ export default function ProjectModal({ project, onClose, onFilter, onPrevious, o
     }
     modal.addEventListener('keydown', trap)
     return () => modal.removeEventListener('keydown', trap)
-  }, [project])
+  }, [])
 
   return (
     <>
@@ -150,9 +171,12 @@ export default function ProjectModal({ project, onClose, onFilter, onPrevious, o
               {date && <p className="modal-credit-date">{date}</p>}
             </header>
 
-            {featuredVideo && (
-              <div className="mobile-featured-video">
-                <MediaItem key={featuredVideo.key} {...featuredVideo.item} />
+            {mobileLayout && (featuredVideo || featuredPhoto) && (
+              <div className="mobile-featured-media" key={project.id}>
+                {featuredVideo && <MediaItem {...featuredVideo.item} />}
+                {featuredPhoto && (
+                  <MediaItem kind="photo" data={featuredPhoto} index={0} onLightbox={openPhoto} priority fullWidth />
+                )}
               </div>
             )}
 
@@ -173,11 +197,20 @@ export default function ProjectModal({ project, onClose, onFilter, onPrevious, o
             </div>
 
             <div className="modal-media">
-              <MediaReel key={project.id} project={project} videos={videos} />
+              <MediaReel
+                key={project.id}
+                project={project}
+                videos={videos}
+                featuredInHeader={mobileLayout}
+                onLightbox={openPhoto}
+              />
             </div>
           </div>
         </div>
       </div>
+      {lightbox?.projectId === project.id && (
+        <Lightbox photos={project.photos} index={lightbox.index} onClose={() => setLightbox(null)} onNav={openPhoto} />
+      )}
     </>
   )
 }
